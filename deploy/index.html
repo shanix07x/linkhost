@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LinkHost — Static Web Hosting</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <style>
+    :root {
+      --bg: #0a0a0c;
+      --surface: #111114;
+      --surface-2: #18181c;
+      --border: #232328;
+      --border-strong: #34343c;
+      --text: #fafafa;
+      --muted: #a1a1aa;
+      --dim: #71717a;
+      --accent: #229ed9;
+      --accent-hover: #1d8ec4;
+      --ok: #10b981;
+      --err: #ef4444;
+      --font: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100vh;
+      background: var(--bg); color: var(--text); font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+    .hidden { display: none !important; }
+    button, input, textarea { font: inherit; color: inherit; }
+
+    /* Brand Mark */
+    .logo-row { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
+    .logo-mark {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: rgba(34, 158, 217, 0.14); border: 1px solid rgba(34, 158, 217, 0.3);
+      display: grid; place-items: center; color: var(--accent);
+    }
+
+    /* Fullscreen Loader & Site Frame */
+    #site-loader {
+      position: fixed; inset: 0; z-index: 50; background: var(--bg);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; padding: 24px; text-align: center;
+    }
+    .spinner {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 2.5px solid var(--border); border-top-color: var(--accent);
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #site-frame {
+      position: fixed; inset: 0; z-index: 40; width: 100vw; height: 100vh;
+      border: 0; background: #fff;
+    }
+
+    /* Auth Screen */
+    .auth-page {
+      min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 0%, rgba(34,158,217,0.08), transparent 48%), var(--bg);
+    }
+    .auth-box {
+      width: 100%; max-width: 390px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px; padding: 28px;
+    }
+    .auth-box h1 { margin: 22px 0 6px; font-size: 22px; letter-spacing: -0.025em; }
+    .sub { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+
+    /* Top Nav */
+    header {
+      position: sticky; top: 0; z-index: 20; height: 60px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 24px; border-bottom: 1px solid var(--border);
+      background: rgba(10,10,12,0.88); backdrop-filter: blur(12px);
+    }
+    .header-right { display: flex; align-items: center; gap: 12px; }
+    .user-chip { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+
+    /* Main Container */
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 36px 24px 72px; }
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+    .page-head h1 { margin: 0; font-size: 26px; letter-spacing: -0.03em; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 24px;
+    }
+
+    /* Segmented Tabs */
+    .seg {
+      display: inline-flex; padding: 3px; border-radius: 9px;
+      background: var(--bg); border: 1px solid var(--border); gap: 2px;
+    }
+    .seg button {
+      border: 0; background: transparent; color: var(--muted);
+      padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: 0.15s; white-space: nowrap;
+    }
+    .seg button.active { background: var(--surface-2); color: var(--text); }
+
+    /* Inputs */
+    .field { margin-top: 18px; }
+    label { display: block; font-size: 13px; font-weight: 500; color: #d4d4d8; margin-bottom: 7px; }
+    input[type="text"], input[type="password"], textarea {
+      width: 100%; border: 1px solid var(--border); background: var(--bg);
+      border-radius: 9px; padding: 10px 13px; font-size: 14px; outline: none;
+      transition: border-color 0.15s;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    textarea { font-family: var(--mono); font-size: 13px; min-height: 210px; line-height: 1.55; resize: vertical; }
+
+    .slug-box {
+      display: flex; align-items: center; border: 1px solid var(--border);
+      border-radius: 9px; background: var(--bg); overflow: hidden;
+    }
+    .slug-box:focus-within { border-color: var(--accent); }
+    .slug-box span {
+      padding: 10px 13px; font-family: var(--mono); font-size: 13px; color: var(--dim);
+      border-right: 1px solid var(--border); white-space: nowrap;
+    }
+    .slug-box input { border: 0; border-radius: 0; font-family: var(--mono); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;
+      cursor: pointer; text-decoration: none; white-space: nowrap; transition: 0.15s;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--border-strong); background: #202026; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #04131c; font-weight: 600; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-danger { background: transparent; color: #f87171; border-color: rgba(239,68,68,0.28); }
+    .btn-danger:hover:not(:disabled) { background: rgba(239,68,68,0.1); }
+
+    /* Dropzone */
+    .dropzone {
+      border: 1px dashed var(--border-strong); border-radius: 10px;
+      background: var(--bg); padding: 34px 20px; text-align: center; cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover { border-color: var(--accent); background: rgba(34,158,217,0.03); }
+
+    /* Status & Progress */
+    .hint { font-size: 13px; margin-top: 8px; min-height: 18px; }
+    .hint.ok { color: var(--ok); }
+    .hint.err { color: var(--err); }
+    .track {
+      height: 6px; width: 100%; border-radius: 999px; background: var(--bg);
+      overflow: hidden; margin-top: 10px; border: 1px solid var(--border);
+    }
+    .bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s ease; }
+
+    /* Sites Grid */
+    .sites-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 16px; margin-top: 16px;
+    }
+    .site-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden; display: flex; flex-direction: column;
+      transition: border-color 0.15s;
+    }
+    .site-card:hover { border-color: var(--border-strong); }
+    .site-preview-bar {
+      display: flex; align-items: center; gap: 6px; padding: 9px 12px;
+      border-bottom: 1px solid var(--border); background: #0d0d10;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #27272a; }
+    .site-card-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .site-title { font-weight: 600; font-size: 15px; font-family: var(--mono); }
+    .site-meta { font-size: 12px; color: var(--dim); margin-top: 3px; font-family: var(--mono); }
+    .site-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .empty {
+      padding: 48px 20px; text-align: center; color: var(--muted);
+      border: 1px dashed var(--border); border-radius: 12px; font-size: 14px;
+    }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <!-- Fullscreen Site Viewer -->
+  <div id="site-loader" class="hidden">
+    <div class="spinner" id="loader-spinner"></div>
+    <div id="loader-title" style="font-weight: 600; font-size: 16px;">Loading site</div>
+    <p id="loader-status" class="sub">Preparing website files...</p>
+    <a id="loader-home" href="/" class="btn hidden" style="margin-top: 8px;">Back to LinkHost</a>
+  </div>
+  <iframe id="site-frame" class="hidden" sandbox="allow-scripts allow-forms allow-modals allow-popups" referrerpolicy="no-referrer" title="Hosted site"></iframe>
+
+  <!-- Auth View -->
+  <main id="auth-view" class="auth-page hidden">
+    <section class="auth-box">
+      <div class="logo-row">
+        <div class="logo-mark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+        </div>
+        <span>LinkHost</span>
+      </div>
+      <h1 id="auth-title">Create your account</h1>
+      <p class="sub" style="margin-bottom: 20px;">Host HTML pages and full ZIP websites with custom links in seconds.</p>
+
+      <div class="seg" style="width: 100%; display: flex;">
+        <button id="tab-signup" type="button" class="active" style="flex: 1;">Sign Up</button>
+        <button id="tab-signin" type="button" style="flex: 1;">Sign In</button>
+      </div>
+
+      <form id="auth-form">
+        <div class="field">
+          <label for="auth-user">Username</label>
+          <input id="auth-user" type="text" autocomplete="username" placeholder="your_name" required minlength="3" />
+        </div>
+        <div class="field">
+          <label for="auth-pass">Password</label>
+          <input id="auth-pass" type="password" autocomplete="current-password" placeholder="At least 4 characters" required minlength="4" />
+        </div>
+        <div id="auth-msg" class="hint"></div>
+        <button id="auth-submit" class="btn btn-primary" type="submit" style="width: 100%; margin-top: 12px; padding: 10px 16px;">Create Account</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Dashboard View -->
+  <div id="dashboard-view" class="hidden">
+    <header>
+      <div class="logo-row">
+        <div class="logo-mark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+        </div>
+        <span>LinkHost</span>
+      </div>
+      <div class="header-right">
+        <span class="user-chip" id="user-handle"></span>
+        <button id="logout-btn" class="btn" type="button">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <div class="page-head">
+        <div>
+          <h1 id="deploy-heading">Publish a website</h1>
+          <p class="sub" style="margin-top: 4px;">Pick a custom link, drop your file, and go live immediately.</p>
+        </div>
+        <button id="cancel-update-btn" class="btn hidden" type="button">Cancel Update</button>
+      </div>
+
+      <section class="panel">
+        <div class="field" style="margin-top: 0;">
+          <label for="slug-input">1. Choose your link</label>
+          <div class="slug-box">
+            <span id="domain-prefix"></span>
+            <input id="slug-input" type="text" placeholder="my-website" autocomplete="off" />
+          </div>
+          <div id="slug-status" class="hint"></div>
+        </div>
+
+        <div class="field">
+          <label>2. Add your files</label>
+          <div class="seg" role="tablist">
+            <button type="button" class="active" data-mode="html">HTML File</button>
+            <button type="button" data-mode="zip">ZIP Folder</button>
+            <button type="button" data-mode="paste">Paste Code</button>
+          </div>
+        </div>
+
+        <div id="mode-html" class="field">
+          <div class="dropzone" id="html-drop">
+            <input id="html-file" type="file" accept=".html,.htm,text/html" class="hidden" />
+            <div id="html-file-label" style="font-weight: 500; font-size: 14px;">Click or drag an .html file here</div>
+            <p class="sub" style="margin-top: 6px; font-size: 13px;">Best for single-page websites</p>
+          </div>
+        </div>
+
+        <div id="mode-zip" class="field hidden">
+          <div class="dropzone" id="zip-drop">
+            <input id="zip-file" type="file" accept=".zip,application/zip" class="hidden" />
+            <div id="zip-file-label" style="font-weight: 500; font-size: 14px;">Click or drag a .zip folder here</div>
+            <p class="sub" style="margin-top: 6px; font-size: 13px;">Include index.html with CSS, JS, and images (auto-splits large files)</p>
+          </div>
+        </div>
+
+        <div id="mode-paste" class="field hidden">
+          <textarea id="paste-code" placeholder="<!doctype html><html><body><h1>Hello world</h1></body></html>"></textarea>
+        </div>
+
+        <div id="progress-wrap" class="hidden" style="margin-top: 18px;">
+          <div class="row-between" style="font-size: 13px;">
+            <span id="progress-label" class="sub">Uploading...</span>
+            <span id="progress-pct" style="font-family: var(--mono);">0%</span>
+          </div>
+          <div class="track"><div class="bar" id="progress-bar"></div></div>
+        </div>
+
+        <div id="deploy-msg" class="hint"></div>
+
+        <div style="margin-top: 16px;">
+          <button id="deploy-btn" class="btn btn-primary" type="button" style="padding: 10px 20px;">Deploy Website</button>
+        </div>
+      </section>
+
+      <section style="margin-top: 40px;">
+        <div class="row-between">
+          <h2 style="margin: 0; font-size: 18px; letter-spacing: -0.02em;">Your Sites</h2>
+          <span id="sites-count" class="sub" style="font-family: var(--mono); font-size: 12px;">0 sites</span>
+        </div>
+        <div id="sites-container"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Paste your deployed Cloudflare Worker URL here (no trailing slash)
+      const WORKER_URL = "https://your-worker.workers.dev";
+      const CHUNK_SIZE = 15 * 1024 * 1024;
+
+      const state = {
+        authMode: "signup",
+        token: "",
+        username: "",
+        sites: [],
+        uploadMode: "html",
+        selectedHtmlFile: null,
+        selectedZipFile: null,
+        slugAvailable: false,
+        slugTimer: null,
+        updatingSlug: null,
+        blobUrls: [],
+      };
+
+      const el = (id) => document.getElementById(id);
+      const MIME = {
+        html:"text/html", htm:"text/html", css:"text/css", js:"text/javascript", mjs:"text/javascript",
+        json:"application/json", svg:"image/svg+xml", png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg",
+        gif:"image/gif", webp:"image/webp", avif:"image/avif", ico:"image/x-icon",
+        woff:"font/woff", woff2:"font/woff2", ttf:"font/ttf", otf:"font/otf",
+        mp3:"audio/mpeg", wav:"audio/wav", ogg:"audio/ogg", mp4:"video/mp4", webm:"video/webm",
+      };
+      const mimeOf = (name) => MIME[name.split(".").pop().toLowerCase()] || "application/octet-stream";
+      const fmtBytes = (b) => {
+        if (!b) return "0 B";
+        const u = ["B", "KB", "MB", "GB"];
+        const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), u.length - 1);
+        return (b / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + " " + u[i];
+      };
+      const normPath = (p) => p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
+      const resolveRel = (base, ref) => {
+        if (!ref) return null;
+        const clean = ref.split("#")[0].split("?")[0].trim();
+        if (!clean || /^(https?:|data:|blob:|mailto:|tel:|\/\/|#)/i.test(clean)) return null;
+        const stack = clean.startsWith("/") ? [] : base.split("/").filter(Boolean);
+        for (const part of clean.replace(/^\/+/, "").split("/")) {
+          if (!part || part === ".") continue;
+          if (part === "..") stack.pop(); else stack.push(part);
+        }
+        return stack.join("/");
+      };
+
+      // Route /:slug directly to live hosted website
+      const pathSlug = window.location.pathname.replace(/^\/+|\/+$/g, "");
+      if (pathSlug && pathSlug !== "index.html") {
+        openHostedSite(pathSlug);
+        return;
+      }
+
+      async function openHostedSite(slug) {
+        el("site-loader").classList.remove("hidden");
+        el("loader-title").textContent = "/" + slug;
+        try {
+          const res = await fetch(`${WORKER_URL}/site?name=${encodeURIComponent(slug)}`);
+          if (!res.ok) throw new Error(res.status === 404 ? "This link does not exist." : "Could not load site.");
+          const typeHeader = (res.headers.get("X-LinkHost-Type") || "").toLowerCase();
+          const buffer = await res.arrayBuffer();
+          const bytes = new Uint8Array(buffer);
+          const isZip = typeHeader === "zip" || (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04);
+
+          if (isZip) {
+            el("loader-status").textContent = "Unpacking site assets...";
+            el("site-frame").srcdoc = await unpackZip(buffer);
+          } else {
+            el("site-frame").srcdoc = new TextDecoder("utf-8").decode(bytes);
+          }
+          el("site-frame").classList.remove("hidden");
+          el("site-loader").classList.add("hidden");
+        } catch (err) {
+          el("loader-spinner").classList.add("hidden");
+          el("loader-title").textContent = "Site unavailable";
+          el("loader-status").textContent = err.message || "Unexpected error.";
+          el("loader-home").classList.remove("hidden");
+        }
+      }
+
+      async function unpackZip(arrayBuffer) {
+        state.blobUrls.forEach((u) => URL.revokeObjectURL(u));
+        state.blobUrls = [];
+        const zip = await window.JSZip.loadAsync(arrayBuffer);
+        const files = new Map();
+        zip.forEach((p, entry) => {
+          if (entry.dir) return;
+          const clean = normPath(p);
+          if (!clean.startsWith("__MACOSX/")) files.set(clean, entry);
+        });
+
+        let indexPath = Array.from(files.keys()).find((p) => p.toLowerCase() === "index.html");
+        if (!indexPath) {
+          const nested = Array.from(files.keys()).filter((p) => p.toLowerCase().endsWith("/index.html"));
+          nested.sort((a, b) => a.split("/").length - b.split("/").length);
+          indexPath = nested[0];
+        }
+        if (!indexPath) throw new Error("No index.html found in ZIP.");
+
+        const root = indexPath.includes("/") ? indexPath.slice(0, indexPath.lastIndexOf("/") + 1) : "";
+        const urls = new Map();
+        const cssRaw = new Map();
+        const cssFinal = new Map();
+        const jsRaw = new Map();
+
+        for (const [p, entry] of files.entries()) {
+          if (p === indexPath) continue;
+          const lower = p.toLowerCase();
+          if (lower.endsWith(".css")) {
+            cssRaw.set(p, await entry.async("string"));
+          } else if (lower.endsWith(".js") || lower.endsWith(".mjs")) {
+            jsRaw.set(p, await entry.async("string"));
+            const u = URL.createObjectURL(new Blob([await entry.async("arraybuffer")], { type: "text/javascript" }));
+            state.blobUrls.push(u); urls.set(p, u);
+          } else {
+            const bytes = new Uint8Array(await entry.async("arraybuffer"));
+            const mime = mimeOf(p);
+            if (bytes.byteLength <= 1.5 * 1024 * 1024) {
+              let bin = "";
+              for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+              urls.set(p, `data:${mime};base64,${btoa(bin)}`);
+            } else {
+              const u = URL.createObjectURL(new Blob([bytes], { type: mime }));
+              state.blobUrls.push(u); urls.set(p, u);
+            }
+          }
+        }
+
+        for (const [p, text] of cssRaw.entries()) {
+          const dir = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+          const rewritten = text.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, q, ref) => {
+            const r = resolveRel(dir, ref);
+            const t = r && (urls.get(r) || urls.get(root + r));
+            return t ? `url(${q}${t}${q})` : m;
+          });
+          cssFinal.set(p, rewritten);
+        }
+
+        const doc = new DOMParser().parseFromString(await files.get(indexPath).async("string"), "text/html");
+        const base = indexPath.includes("/") ? indexPath.slice(0, indexPath.lastIndexOf("/")) : "";
+
+        doc.querySelectorAll('link[rel="stylesheet"][href]').forEach((n) => {
+          const r = resolveRel(base, n.getAttribute("href"));
+          const key = r && (cssFinal.has(r) ? r : cssFinal.has(root + r) ? root + r : null);
+          if (key) { const s = doc.createElement("style"); s.textContent = cssFinal.get(key); n.replaceWith(s); }
+        });
+        doc.querySelectorAll("script[src]").forEach((n) => {
+          const r = resolveRel(base, n.getAttribute("src"));
+          const key = r && (jsRaw.has(r) ? r : jsRaw.has(root + r) ? root + r : null);
+          if (key && n.getAttribute("type") !== "module") {
+            const s = doc.createElement("script"); s.textContent = jsRaw.get(key); n.replaceWith(s);
+          } else if (key) n.setAttribute("src", urls.get(key));
+        });
+
+        [["link[href]","href"],["img[src]","src"],["source[src]","src"],["video[poster]","poster"],["audio[src]","src"]].forEach(([sel, attr]) => {
+          doc.querySelectorAll(sel).forEach((n) => {
+            const r = resolveRel(base, n.getAttribute(attr));
+            const t = r && (urls.get(r) || urls.get(root + r));
+            if (t) n.setAttribute(attr, t);
+          });
+        });
+
+        return "<!doctype html>\n" + doc.documentElement.outerHTML;
+      }
+
+      // Auth & Dashboard
+      el("domain-prefix").textContent = window.location.host + "/";
+      el("auth-view").classList.remove("hidden");
+
+      const setAuthMode = (mode) => {
+        state.authMode = mode;
+        el("tab-signup").classList.toggle("active", mode === "signup");
+        el("tab-signin").classList.toggle("active", mode === "signin");
+        el("auth-title").textContent = mode === "signup" ? "Create your account" : "Welcome back";
+        el("auth-submit").textContent = mode === "signup" ? "Create Account" : "Sign In";
+        el("auth-msg").textContent = "";
+      };
+      el("tab-signup").addEventListener("click", () => setAuthMode("signup"));
+      el("tab-signin").addEventListener("click", () => setAuthMode("signin"));
+
+      el("auth-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const msg = el("auth-msg");
+        const btn = el("auth-submit");
+        msg.textContent = ""; btn.disabled = true;
+        try {
+          const endpoint = state.authMode === "signup" ? "/signup" : "/login";
+          const res = await fetch(WORKER_URL + endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: el("auth-user").value.trim().toLowerCase(), password: el("auth-pass").value }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || "Sign in failed.");
+          state.username = data.username; state.token = data.token; state.sites = data.sites || [];
+          el("auth-pass").value = "";
+          el("auth-view").classList.add("hidden");
+          el("dashboard-view").classList.remove("hidden");
+          el("user-handle").textContent = "@" + state.username;
+          renderSites();
+        } catch (err) {
+          msg.className = "hint err"; msg.textContent = err.message;
+        } finally { btn.disabled = false; }
+      });
+
+      el("logout-btn").addEventListener("click", async () => {
+        try { await fetch(WORKER_URL + "/logout", { method: "POST", headers: { Authorization: "Bearer " + state.token } }); } catch (_) {}
+        state.token = ""; state.username = ""; state.sites = []; cancelUpdate();
+        el("dashboard-view").classList.add("hidden");
+        el("auth-view").classList.remove("hidden");
+      });
+
+      // Live slug check
+      el("slug-input").addEventListener("input", () => {
+        if (state.updatingSlug) return;
+        clearTimeout(state.slugTimer);
+        const val = el("slug-input").value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+        el("slug-input").value = val;
+        state.slugAvailable = false;
+        const status = el("slug-status");
+        if (!val) { status.textContent = ""; return; }
+        status.className = "hint"; status.textContent = "Checking...";
+        state.slugTimer = setTimeout(async () => {
+          try {
+            const res = await fetch(`${WORKER_URL}/check?name=${encodeURIComponent(val)}`);
+            const data = await res.json();
+            state.slugAvailable = Boolean(data.available);
+            status.className = "hint " + (data.available ? "ok" : "err");
+            status.textContent = data.message;
+          } catch (_) {
+            status.className = "hint err"; status.textContent = "Could not check link.";
+          }
+        }, 280);
+      });
+
+      // Upload modes
+      document.querySelectorAll("[data-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.uploadMode = btn.dataset.mode;
+          document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+          ["html", "zip", "paste"].forEach((m) => el("mode-" + m).classList.toggle("hidden", state.uploadMode !== m));
+        });
+      });
+
+      const wireDrop = (zoneId, inputId, labelId, cb) => {
+        const z = el(zoneId), inp = el(inputId);
+        z.addEventListener("click", () => inp.click());
+        z.addEventListener("dragover", (e) => { e.preventDefault(); z.style.borderColor = "#229ed9"; });
+        z.addEventListener("dragleave", () => { z.style.borderColor = ""; });
+        z.addEventListener("drop", (e) => { e.preventDefault(); z.style.borderColor = ""; if (e.dataTransfer.files[0]) cb(e.dataTransfer.files[0], el(labelId)); });
+        inp.addEventListener("change", () => { if (inp.files[0]) cb(inp.files[0], el(labelId)); });
+      };
+      wireDrop("html-drop", "html-file", "html-file-label", (f, l) => { state.selectedHtmlFile = f; l.textContent = `${f.name} (${fmtBytes(f.size)})`; });
+      wireDrop("zip-drop", "zip-file", "zip-file-label", (f, l) => { state.selectedZipFile = f; l.textContent = `${f.name} (${fmtBytes(f.size)})`; });
+
+      const setProg = (pct, label) => {
+        el("progress-wrap").classList.remove("hidden");
+        el("progress-bar").style.width = Math.round(pct) + "%";
+        el("progress-pct").textContent = Math.round(pct) + "%";
+        el("progress-label").textContent = label;
+      };
+
+      el("deploy-btn").addEventListener("click", async () => {
+        const msg = el("deploy-msg"), btn = el("deploy-btn");
+        msg.textContent = "";
+        const slug = state.updatingSlug || el("slug-input").value.trim().toLowerCase();
+        if (!slug) { msg.className = "hint err"; msg.textContent = "Enter a link name first."; return; }
+        if (!state.updatingSlug && !state.slugAvailable) { msg.className = "hint err"; msg.textContent = "Pick an available link name first."; return; }
+
+        let blob, type = "html", name = "index.html";
+        if (state.uploadMode === "html") {
+          if (!state.selectedHtmlFile) { msg.className = "hint err"; msg.textContent = "Select an .html file."; return; }
+          blob = state.selectedHtmlFile; name = blob.name;
+        } else if (state.uploadMode === "zip") {
+          if (!state.selectedZipFile) { msg.className = "hint err"; msg.textContent = "Select a .zip file."; return; }
+          blob = state.selectedZipFile; type = "zip"; name = blob.name;
+        } else {
+          const code = el("paste-code").value.trim();
+          if (!code) { msg.className = "hint err"; msg.textContent = "Paste your HTML code."; return; }
+          blob = new Blob([code], { type: "text/html" }); name = slug + ".html";
+        }
+
+        btn.disabled = true;
+        try {
+          const chunks = Math.max(1, Math.ceil(blob.size / CHUNK_SIZE));
+          const fileIds = [];
+          for (let i = 0; i < chunks; i++) {
+            setProg((i / chunks) * 90, chunks > 1 ? `Uploading part ${i + 1} of ${chunks}...` : "Uploading...");
+            const form = new FormData();
+            form.append("file", blob.slice(i * CHUNK_SIZE, Math.min((i + 1) * CHUNK_SIZE, blob.size)), `${name}.part${i + 1}`);
+            form.append("filename", `${name}.part${i + 1}`);
+            const r = await fetch(WORKER_URL + "/upload-chunk", { method: "POST", headers: { Authorization: "Bearer " + state.token }, body: form });
+            const d = await r.json();
+            if (!r.ok || !d.ok) throw new Error(d.error || "Upload failed.");
+            fileIds.push(d.fileId);
+          }
+
+          setProg(95, "Publishing link...");
+          const endpoint = state.updatingSlug ? "/update" : "/deploy";
+          const res = await fetch(WORKER_URL + endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + state.token },
+            body: JSON.stringify({ slug, type, fileIds, totalSize: blob.size }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || "Publish failed.");
+
+          setProg(100, "Live!");
+          state.sites = data.sites || [];
+          msg.className = "hint ok";
+          msg.textContent = `Published at ${window.location.origin}/${slug}`;
+          cancelUpdate();
+          renderSites();
+        } catch (err) {
+          msg.className = "hint err"; msg.textContent = err.message;
+        } finally { btn.disabled = false; }
+      });
+
+      function startUpdate(slug) {
+        state.updatingSlug = slug;
+        el("deploy-heading").textContent = "Update /" + slug;
+        el("deploy-btn").textContent = "Save Changes";
+        el("cancel-update-btn").classList.remove("hidden");
+        el("slug-input").value = slug; el("slug-input").disabled = true;
+        el("slug-status").className = "hint"; el("slug-status").textContent = "Replacing files for this link.";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      function cancelUpdate() {
+        state.updatingSlug = null;
+        el("deploy-heading").textContent = "Publish a website";
+        el("deploy-btn").textContent = "Deploy Website";
+        el("cancel-update-btn").classList.add("hidden");
+        el("slug-input").disabled = false; el("slug-input").value = "";
+        el("slug-status").textContent = ""; state.slugAvailable = false;
+      }
+      el("cancel-update-btn").addEventListener("click", cancelUpdate);
+
+      function renderSites() {
+        const container = el("sites-container");
+        container.textContent = "";
+        el("sites-count").textContent = `${state.sites.length} site${state.sites.length === 1 ? "" : "s"}`;
+
+        if (!state.sites.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.style.marginTop = "16px";
+          empty.textContent = "No websites published yet. Use the form above to launch your first link.";
+          container.appendChild(empty);
+          return;
+        }
+
+        const grid = document.createElement("div");
+        grid.className = "sites-grid";
+
+        state.sites.forEach((site) => {
+          const liveUrl = `${window.location.origin}/${site.slug}`;
+          const card = document.createElement("article");
+          card.className = "site-card";
+
+          const bar = document.createElement("div");
+          bar.className = "site-preview-bar";
+          for (let i = 0; i < 3; i++) { const d = document.createElement("span"); d.className = "dot"; bar.appendChild(d); }
+          const urlLabel = document.createElement("span");
+          urlLabel.style.cssText = "margin-left:6px;font-family:var(--mono);font-size:11px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+          urlLabel.textContent = `${window.location.host}/${site.slug}`;
+          bar.appendChild(urlLabel);
+
+          const body = document.createElement("div");
+          body.className = "site-card-body";
+
+          const info = document.createElement("div");
+          const title = document.createElement("div");
+          title.className = "site-title"; title.textContent = "/" + site.slug;
+          const meta = document.createElement("div");
+          meta.className = "site-meta";
+          meta.textContent = `${(site.type || "html").toUpperCase()} · ${fmtBytes(site.totalSize || 0)} · ${site.updatedAt ? new Date(site.updatedAt).toLocaleDateString() : "Today"}`;
+          info.append(title, meta);
+
+          const actions = document.createElement("div");
+          actions.className = "site-actions";
+
+          const openA = document.createElement("a");
+          openA.className = "btn btn-primary"; openA.href = liveUrl; openA.target = "_blank"; openA.rel = "noopener noreferrer"; openA.textContent = "Open";
+
+          const copyBtn = document.createElement("button");
+          copyBtn.className = "btn"; copyBtn.type = "button"; copyBtn.textContent = "Copy";
+          copyBtn.addEventListener("click", async () => {
+            try { await navigator.clipboard.writeText(liveUrl); copyBtn.textContent = "Copied"; setTimeout(() => (copyBtn.textContent = "Copy"), 1400); } catch (_) {}
+          });
+
+          const updBtn = document.createElement("button");
+          updBtn.className = "btn"; updBtn.type = "button"; updBtn.textContent = "Update";
+          updBtn.addEventListener("click", () => startUpdate(site.slug));
+
+          const delBtn = document.createElement("button");
+          delBtn.className = "btn btn-danger"; delBtn.type = "button"; delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", async () => {
+            if (delBtn.dataset.ok !== "1") {
+              delBtn.dataset.ok = "1"; delBtn.textContent = "Sure?";
+              setTimeout(() => { delBtn.dataset.ok = ""; delBtn.textContent = "Delete"; }, 3000);
+              return;
+            }
+            delBtn.disabled = true;
+            try {
+              const res = await fetch(WORKER_URL + "/delete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + state.token },
+                body: JSON.stringify({ slug: site.slug }),
+              });
+              const data = await res.json();
+              if (res.ok && data.ok) { state.sites = data.sites || []; renderSites(); }
+            } finally { delBtn.disabled = false; }
+          });
+
+          actions.append(openA, copyBtn, updBtn, delBtn);
+          body.append(info, actions);
+          card.append(bar, body);
+          grid.appendChild(card);
+        });
+
+        container.appendChild(grid);
+      }
+    })();
+  </script>
+</body>
+</html>

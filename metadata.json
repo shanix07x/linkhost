@@ -1,0 +1,6 @@
+{
+  "name": "LinkHost TG Cloud",
+  "description": "Static web hosting platform and deployment studio powered by Cloudflare Workers, KV routing, Vercel rewrites, and Telegram cloud storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
