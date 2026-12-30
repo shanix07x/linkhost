@@ -8,10 +8,12 @@ import { AuthView } from './components/AuthView';
 import { BrandMark } from './components/BrandMark';
 import { DeployPanel } from './components/DeployPanel';
 import { ExportFilesView } from './components/ExportFilesView';
+import { HostedSiteViewer } from './components/HostedSiteViewer';
 import { SetupGuideView } from './components/SetupGuideView';
 import { Sidebar } from './components/Sidebar';
 import { SitePreviewModal } from './components/SitePreviewModal';
 import { SitesManager } from './components/SitesManager';
+import { DEFAULT_WORKER_URL } from './lib/constants';
 import {
   localCheckSlug,
   localDeleteSite,
@@ -41,9 +43,33 @@ import type {
   UploadProgress,
 } from './types';
 
+function detectInitialSlug(): string | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  if (!raw || raw === 'index.html') return null;
+  // Ignore nested static asset paths just in case
+  if (raw.startsWith('assets/') || raw.startsWith('src/')) return null;
+  // Use first segment as slug for clean /:slug routes
+  const firstSegment = raw.split('/')[0].trim().toLowerCase();
+  if (!firstSegment || !/^[a-z0-9][a-z0-9-]*$/.test(firstSegment)) return null;
+  return firstSegment;
+}
+
+function detectDefaultBackendMode(): BackendMode {
+  if (typeof window === 'undefined') return 'worker';
+  // Keep AI Studio preview usable locally when ALLOWED_ORIGIN is locked to Vercel
+  if (window.location.hostname.endsWith('.run.app')) {
+    return 'local';
+  }
+  return 'worker';
+}
+
 export default function App() {
-  const [backendMode, setBackendMode] = useState<BackendMode>('local');
-  const [workerUrl, setWorkerUrl] = useState('https://your-worker.workers.dev');
+  const [initialSlug] = useState<string | null>(() => detectInitialSlug());
+  const [backendMode, setBackendMode] = useState<BackendMode>(() =>
+    detectDefaultBackendMode()
+  );
+  const [workerUrl, setWorkerUrl] = useState(DEFAULT_WORKER_URL);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [sites, setSites] = useState<SiteRecord[]>([]);
   const [activeView, setActiveView] = useState<AppView>('sites');
@@ -204,6 +230,11 @@ export default function App() {
   function handleStartUpdate(slug: string) {
     setUpdatingSlug(slug);
     setActiveView('deploy');
+  }
+
+  // Immediately render hosted website full-screen on /:slug routes
+  if (initialSlug) {
+    return <HostedSiteViewer slug={initialSlug} workerUrl={workerUrl} />;
   }
 
   if (!session && guestFilesMode) {

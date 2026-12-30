@@ -38,7 +38,7 @@ export const DEPLOY_BUNDLE_FILES: DeployBundleFile[] = [
       const cleaned = workerUrl.trim().replace(/\/+$/, '');
       if (!cleaned) return indexHtmlSource;
       return indexHtmlSource.replace(
-        'const WORKER_URL = "https://your-worker.workers.dev";',
+        'const WORKER_URL = "https://live.guptagudiya080.workers.dev";',
         `const WORKER_URL = ${JSON.stringify(cleaned)};`
       );
     },

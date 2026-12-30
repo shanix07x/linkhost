@@ -9,6 +9,7 @@ export const RESERVED_SLUGS = new Set([
 
 export const CLIENT_CHUNK_SIZE = 15 * 1024 * 1024; // 15 MB
 export const WORKER_MAX_CHUNK_SIZE = 18 * 1024 * 1024; // 18 MB
+export const DEFAULT_WORKER_URL = 'https://live.guptagudiya080.workers.dev';
 export const DEFAULT_CHAT_ID_HINT = '-1005962222415';
 
 export function normalizeUsername(raw: string): string {

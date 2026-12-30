@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/:slug*",
+      "source": "/(.*)",
       "destination": "/index.html"
     }
   ],
