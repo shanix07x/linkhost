@@ -3,16 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccountView } from './components/AccountView';
 import { AuthView } from './components/AuthView';
-import { BrandMark } from './components/BrandMark';
 import { DeployPanel } from './components/DeployPanel';
-import { ExportFilesView } from './components/ExportFilesView';
 import { HostedSiteViewer } from './components/HostedSiteViewer';
-import { SetupGuideView } from './components/SetupGuideView';
 import { Sidebar } from './components/Sidebar';
+import { SiteDetailsModal } from './components/SiteDetailsModal';
 import { SitePreviewModal } from './components/SitePreviewModal';
 import { SitesManager } from './components/SitesManager';
+import { ToastStack } from './components/Toast';
 import { DEFAULT_WORKER_URL } from './lib/constants';
 import {
   localCheckSlug,
@@ -40,6 +40,7 @@ import type {
   SiteRecord,
   SiteType,
   SlugCheckResult,
+  ToastMessage,
   UploadProgress,
 } from './types';
 
@@ -47,9 +48,7 @@ function detectInitialSlug(): string | null {
   if (typeof window === 'undefined') return null;
   const raw = window.location.pathname.replace(/^\/+|\/+$/g, '');
   if (!raw || raw === 'index.html') return null;
-  // Ignore nested static asset paths just in case
   if (raw.startsWith('assets/') || raw.startsWith('src/')) return null;
-  // Use first segment as slug for clean /:slug routes
   const firstSegment = raw.split('/')[0].trim().toLowerCase();
   if (!firstSegment || !/^[a-z0-9][a-z0-9-]*$/.test(firstSegment)) return null;
   return firstSegment;
@@ -57,7 +56,6 @@ function detectInitialSlug(): string | null {
 
 function detectDefaultBackendMode(): BackendMode {
   if (typeof window === 'undefined') return 'worker';
-  // Keep AI Studio preview usable locally when ALLOWED_ORIGIN is locked to Vercel
   if (window.location.hostname.endsWith('.run.app')) {
     return 'local';
   }
@@ -66,17 +64,31 @@ function detectDefaultBackendMode(): BackendMode {
 
 export default function App() {
   const [initialSlug] = useState<string | null>(() => detectInitialSlug());
-  const [backendMode, setBackendMode] = useState<BackendMode>(() =>
-    detectDefaultBackendMode()
-  );
-  const [workerUrl, setWorkerUrl] = useState(DEFAULT_WORKER_URL);
+  const [backendMode] = useState<BackendMode>(() => detectDefaultBackendMode());
+  const [workerUrl] = useState(DEFAULT_WORKER_URL);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [sites, setSites] = useState<SiteRecord[]>([]);
   const [activeView, setActiveView] = useState<AppView>('sites');
-  const [guestFilesMode, setGuestFilesMode] = useState(false);
   const [updatingSlug, setUpdatingSlug] = useState<string | null>(null);
+  const [selectedSite, setSelectedSite] = useState<SiteRecord | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
-  const [previewError, setPreviewError] = useState('');
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const toastIdRef = useRef(1);
+
+  const pushToast = useCallback(
+    (text: string, tone: ToastMessage['tone'] = 'success') => {
+      const id = toastIdRef.current++;
+      setToasts((prev) => [...prev, { id, text, tone }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3200);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -90,6 +102,21 @@ export default function App() {
       return null;
     });
   }, []);
+
+  const handleCheckSlug = useCallback(
+    async (slug: string): Promise<SlugCheckResult> => {
+      const mode = session?.mode || backendMode;
+      return mode === 'worker'
+        ? workerCheckSlug(workerUrl, slug)
+        : localCheckSlug(slug);
+    },
+    [session?.mode, backendMode, workerUrl]
+  );
+
+  // Immediately render hosted website full-screen on /:slug routes
+  if (initialSlug) {
+    return <HostedSiteViewer slug={initialSlug} workerUrl={workerUrl} />;
+  }
 
   async function handleSubmitAuth(params: {
     authMode: 'signin' | 'signup';
@@ -119,8 +146,10 @@ export default function App() {
       });
       setSites(result.sites);
     }
-    setGuestFilesMode(false);
     setActiveView('sites');
+    pushToast(
+      params.authMode === 'signup' ? 'Account created' : 'Signed in successfully'
+    );
   }
 
   async function handleLogout() {
@@ -130,19 +159,10 @@ export default function App() {
     setSession(null);
     setSites([]);
     setUpdatingSlug(null);
+    setSelectedSite(null);
     closePreview();
     setActiveView('sites');
   }
-
-  const handleCheckSlug = useCallback(
-    async (slug: string): Promise<SlugCheckResult> => {
-      const mode = session?.mode || backendMode;
-      return mode === 'worker'
-        ? workerCheckSlug(workerUrl, slug)
-        : localCheckSlug(slug);
-    },
-    [session?.mode, backendMode, workerUrl]
-  );
 
   async function handleDeploy(params: {
     slug: string;
@@ -176,6 +196,9 @@ export default function App() {
       });
       setSites(nextSites);
     }
+    pushToast(
+      params.isUpdate ? `Updated /${params.slug}` : `Published /${params.slug}`
+    );
   }
 
   async function handleDeleteSite(slug: string) {
@@ -188,10 +211,46 @@ export default function App() {
       setSites(nextSites);
     }
     if (updatingSlug === slug) setUpdatingSlug(null);
+    pushToast(`Deleted /${slug}`, 'info');
+  }
+
+  async function handleCopyUrl(slug: string) {
+    const url = `${window.location.origin}/${slug}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      pushToast(`Copied link for /${slug}`);
+    } catch {
+      pushToast('Could not copy link', 'error');
+    }
+  }
+
+  async function handleDownloadBackup(site: SiteRecord) {
+    try {
+      const mode = session?.mode || backendMode;
+      const fetched =
+        mode === 'worker'
+          ? await workerFetchSiteBinary(workerUrl, site.slug)
+          : await localFetchSiteBinary(site.slug);
+      const mime = fetched.type === 'zip' ? 'application/zip' : 'text/html';
+      const ext = fetched.type === 'zip' ? 'zip' : 'html';
+      const blobUrl = URL.createObjectURL(new Blob([fetched.buffer], { type: mime }));
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `${site.slug}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+      pushToast(`Downloaded ${site.slug}.${ext}`);
+    } catch (err) {
+      pushToast(
+        err instanceof Error ? err.message : 'Download failed',
+        'error'
+      );
+    }
   }
 
   async function handleOpenLive(slug: string) {
-    setPreviewError('');
     try {
       const mode = session?.mode || backendMode;
       const fetched =
@@ -221,10 +280,37 @@ export default function App() {
         });
       }
     } catch (err) {
-      setPreviewError(
-        err instanceof Error ? err.message : 'Unable to open live preview.'
+      pushToast(
+        err instanceof Error ? err.message : 'Unable to open live preview.',
+        'error'
       );
     }
+  }
+
+  function handleExportDirectory() {
+    if (!session) return;
+    const payload = {
+      account: session.username,
+      exportedAt: new Date().toISOString(),
+      sites: sites.map((s) => ({
+        slug: s.slug,
+        url: `${window.location.origin}/${s.slug}`,
+        type: s.type,
+        sizeBytes: s.totalSize,
+        updatedAt: s.updatedAt,
+      })),
+    };
+    const blobUrl = URL.createObjectURL(
+      new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    );
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = `linkhost-sites-${session.username}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(blobUrl);
+    pushToast('Exported site list JSON');
   }
 
   function handleStartUpdate(slug: string) {
@@ -232,51 +318,20 @@ export default function App() {
     setActiveView('deploy');
   }
 
-  // Immediately render hosted website full-screen on /:slug routes
-  if (initialSlug) {
-    return <HostedSiteViewer slug={initialSlug} workerUrl={workerUrl} />;
-  }
-
-  if (!session && guestFilesMode) {
-    return (
-      <div className="min-h-screen bg-[#0A0A0C] text-zinc-50">
-        <header className="sticky top-0 z-20 border-b border-[#1F1F24] bg-[#0D0D10]/95 backdrop-blur-sm">
-          <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
-            <BrandMark />
-            <button
-              type="button"
-              onClick={() => setGuestFilesMode(false)}
-              className="rounded-lg border border-[#232328] bg-[#18181C] px-4 py-2 text-xs font-medium text-zinc-200 hover:border-[#34343C] cursor-pointer whitespace-nowrap"
-            >
-              Back to Sign In
-            </button>
-          </div>
-        </header>
-        <main className="mx-auto max-w-5xl px-6 py-10">
-          <ExportFilesView
-            workerUrl={workerUrl}
-            onChangeWorkerUrl={setWorkerUrl}
-          />
-        </main>
-      </div>
-    );
-  }
-
   if (!session) {
     return (
-      <AuthView
-        onSubmitAuth={handleSubmitAuth}
-        onOpenFilesWithoutAuth={() => setGuestFilesMode(true)}
-      />
+      <>
+        <AuthView onSubmitAuth={handleSubmitAuth} />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#0A0A0C] text-zinc-50 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#09090B] text-zinc-50 flex flex-col lg:flex-row">
       <Sidebar
         username={session.username}
         activeView={activeView}
-        backendMode={session.mode}
         siteCount={sites.length}
         onNavigate={setActiveView}
         onLogout={handleLogout}
@@ -284,28 +339,13 @@ export default function App() {
 
       <main className="flex-1 min-w-0 px-5 py-7 sm:px-8 lg:px-12 lg:py-10">
         <div className="mx-auto max-w-5xl">
-          {previewError && (
-            <div
-              role="alert"
-              className="mb-6 flex items-center justify-between gap-3 rounded-lg border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300"
-            >
-              <span>{previewError}</span>
-              <button
-                type="button"
-                onClick={() => setPreviewError('')}
-                className="text-xs font-medium text-red-200 hover:underline cursor-pointer"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
           {activeView === 'sites' && (
             <SitesManager
               sites={sites}
               onOpenLive={handleOpenLive}
               onStartUpdate={handleStartUpdate}
-              onDelete={handleDeleteSite}
+              onSelectDetails={setSelectedSite}
+              onCopyUrl={handleCopyUrl}
               onGoToDeploy={() => setActiveView('deploy')}
             />
           )}
@@ -317,29 +357,33 @@ export default function App() {
               onCheckSlug={handleCheckSlug}
               onDeploy={handleDeploy}
               onPreviewSlug={handleOpenLive}
+              onPreviewDraft={setPreview}
             />
           )}
 
-          {activeView === 'files' && (
-            <ExportFilesView
-              workerUrl={workerUrl}
-              onChangeWorkerUrl={setWorkerUrl}
-            />
-          )}
-
-          {activeView === 'guide' && (
-            <SetupGuideView
-              backendMode={backendMode}
-              workerUrl={workerUrl}
-              onChangeBackendMode={setBackendMode}
-              onChangeWorkerUrl={setWorkerUrl}
-              onOpenFiles={() => setActiveView('files')}
+          {activeView === 'account' && (
+            <AccountView
+              username={session.username}
+              sites={sites}
+              onExportDirectory={handleExportDirectory}
+              onLogout={handleLogout}
             />
           )}
         </div>
       </main>
 
+      <SiteDetailsModal
+        site={selectedSite}
+        onClose={() => setSelectedSite(null)}
+        onPreview={handleOpenLive}
+        onDownload={handleDownloadBackup}
+        onUpdate={handleStartUpdate}
+        onDelete={handleDeleteSite}
+        onCopyUrl={handleCopyUrl}
+      />
+
       <SitePreviewModal preview={preview} onClose={closePreview} />
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

@@ -35,6 +35,12 @@ export function SitePreviewModal({ preview, onClose }: SitePreviewModalProps) {
           <span className="font-mono font-semibold text-zinc-100 truncate">
             /{preview.slug}
           </span>
+          {preview.isDraft && (
+            <>
+              <span className="text-zinc-700" aria-hidden="true">·</span>
+              <span className="text-xs font-medium text-[#229ED9]">Draft</span>
+            </>
+          )}
           <span className="text-zinc-700" aria-hidden="true">·</span>
           <span className="font-mono text-xs text-zinc-400 tabular-nums">
             {formatBytes(preview.totalSize)}

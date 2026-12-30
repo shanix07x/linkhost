@@ -2,9 +2,13 @@ export type SiteType = 'html' | 'zip';
 
 export type UploadMode = 'html' | 'zip' | 'paste';
 
-export type AppView = 'deploy' | 'sites' | 'files' | 'guide';
+export type AppView = 'sites' | 'deploy' | 'account';
 
 export type BackendMode = 'local' | 'worker';
+
+export type SortOption = 'newest' | 'name' | 'size';
+
+export type ViewMode = 'grid' | 'list';
 
 export interface SiteRecord {
   slug: string;
@@ -40,4 +44,11 @@ export interface PreviewTarget {
   totalSize: number;
   assetCount: number;
   blobUrls: string[];
+  isDraft?: boolean;
+}
+
+export interface ToastMessage {
+  id: number;
+  text: string;
+  tone: 'success' | 'error' | 'info';
 }
