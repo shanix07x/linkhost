@@ -14,25 +14,53 @@ function validateWorkerUrl(url: string): string {
   return cleaned;
 }
 
+function buildNetworkErrorMessage(): string {
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : 'your Vercel URL';
+  return `Blocked by Cloudflare Worker CORS. Set ALLOWED_ORIGIN=${origin} in your Cloudflare Worker settings and redeploy.`;
+}
+
+async function fetchWorkerJson(
+  url: string,
+  init?: RequestInit
+): Promise<{ res: Response; data: Record<string, unknown> }> {
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch {
+    throw new Error(buildNetworkErrorMessage());
+  }
+
+  const text = await res.text();
+  let data: Record<string, unknown> = {};
+  if (text) {
+    try {
+      data = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      throw new Error(`Unexpected response from Worker (HTTP ${res.status}).`);
+    }
+  }
+  return { res, data };
+}
+
 export async function workerSignup(
   workerUrl: string,
   username: string,
   password: string
 ): Promise<{ username: string; token: string; sites: SiteRecord[] }> {
   const base = validateWorkerUrl(workerUrl);
-  const res = await fetch(`${base}/signup`, {
+  const { res, data } = await fetchWorkerJson(`${base}/signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username: username.trim().toLowerCase(), password }),
   });
-  const data = await res.json();
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Sign up failed.');
+    throw new Error(String(data.error || 'Sign up failed.'));
   }
   return {
-    username: data.username,
-    token: data.token,
-    sites: Array.isArray(data.sites) ? data.sites : [],
+    username: String(data.username),
+    token: String(data.token),
+    sites: Array.isArray(data.sites) ? (data.sites as SiteRecord[]) : [],
   };
 }
 
@@ -42,19 +70,18 @@ export async function workerLogin(
   password: string
 ): Promise<{ username: string; token: string; sites: SiteRecord[] }> {
   const base = validateWorkerUrl(workerUrl);
-  const res = await fetch(`${base}/login`, {
+  const { res, data } = await fetchWorkerJson(`${base}/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username: username.trim().toLowerCase(), password }),
   });
-  const data = await res.json();
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Sign in failed.');
+    throw new Error(String(data.error || 'Invalid username or password.'));
   }
   return {
-    username: data.username,
-    token: data.token,
-    sites: Array.isArray(data.sites) ? data.sites : [],
+    username: String(data.username),
+    token: String(data.token),
+    sites: Array.isArray(data.sites) ? (data.sites as SiteRecord[]) : [],
   };
 }
 
@@ -76,11 +103,14 @@ export async function workerCheckSlug(
 ): Promise<SlugCheckResult> {
   const base = validateWorkerUrl(workerUrl);
   const slug = normalizeSlug(rawSlug);
-  const res = await fetch(`${base}/check?name=${encodeURIComponent(slug)}`);
-  const data = await res.json();
+  const { data } = await fetchWorkerJson(
+    `${base}/check?name=${encodeURIComponent(slug)}`
+  );
   return {
     available: Boolean(data.available),
-    message: String(data.message || (data.available ? 'Name is available' : 'Name not available')),
+    message: String(
+      data.message || (data.available ? 'Name is available' : 'Name not available')
+    ),
   };
 }
 
@@ -110,32 +140,34 @@ export async function workerDeployOrUpdateSite(params: {
 
     params.onProgress({
       percent: Math.round((i / totalChunks) * 90),
-      label: `Uploading chunk ${i + 1} of ${totalChunks} to Telegram...`,
+      label: `Uploading chunk ${i + 1} of ${totalChunks}...`,
       currentChunk: i + 1,
       totalChunks,
     });
 
-    const uploadRes = await fetch(`${base}/upload-chunk`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${params.token}` },
-      body: form,
-    });
-    const uploadData = await uploadRes.json();
+    const { res: uploadRes, data: uploadData } = await fetchWorkerJson(
+      `${base}/upload-chunk`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${params.token}` },
+        body: form,
+      }
+    );
     if (!uploadRes.ok || !uploadData.ok || !uploadData.fileId) {
-      throw new Error(uploadData.error || `Chunk ${i + 1} upload failed.`);
+      throw new Error(String(uploadData.error || `Chunk ${i + 1} upload failed.`));
     }
-    fileIds.push(uploadData.fileId);
+    fileIds.push(String(uploadData.fileId));
   }
 
   params.onProgress({
     percent: 95,
-    label: params.isUpdate ? 'Updating KV route...' : 'Saving route in Cloudflare KV...',
+    label: params.isUpdate ? 'Updating site...' : 'Publishing link...',
     currentChunk: totalChunks,
     totalChunks,
   });
 
   const endpoint = params.isUpdate ? '/update' : '/deploy';
-  const res = await fetch(`${base}${endpoint}`, {
+  const { res, data } = await fetchWorkerJson(`${base}${endpoint}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -148,9 +180,8 @@ export async function workerDeployOrUpdateSite(params: {
       totalSize,
     }),
   });
-  const data = await res.json();
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Deployment failed.');
+    throw new Error(String(data.error || 'Deployment failed.'));
   }
 
   params.onProgress({
@@ -160,7 +191,7 @@ export async function workerDeployOrUpdateSite(params: {
     totalChunks,
   });
 
-  return Array.isArray(data.sites) ? data.sites : [];
+  return Array.isArray(data.sites) ? (data.sites as SiteRecord[]) : [];
 }
 
 export async function workerDeleteSite(
@@ -169,7 +200,7 @@ export async function workerDeleteSite(
   slug: string
 ): Promise<SiteRecord[]> {
   const base = validateWorkerUrl(workerUrl);
-  const res = await fetch(`${base}/delete`, {
+  const { res, data } = await fetchWorkerJson(`${base}/delete`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -177,11 +208,10 @@ export async function workerDeleteSite(
     },
     body: JSON.stringify({ slug: normalizeSlug(slug) }),
   });
-  const data = await res.json();
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || 'Could not delete site.');
+    throw new Error(String(data.error || 'Could not delete site.'));
   }
-  return Array.isArray(data.sites) ? data.sites : [];
+  return Array.isArray(data.sites) ? (data.sites as SiteRecord[]) : [];
 }
 
 export async function workerFetchSiteBinary(
@@ -189,7 +219,12 @@ export async function workerFetchSiteBinary(
   slug: string
 ): Promise<{ type: SiteType; buffer: ArrayBuffer; totalSize: number }> {
   const base = validateWorkerUrl(workerUrl);
-  const res = await fetch(`${base}/site?name=${encodeURIComponent(normalizeSlug(slug))}`);
+  let res: Response;
+  try {
+    res = await fetch(`${base}/site?name=${encodeURIComponent(normalizeSlug(slug))}`);
+  } catch {
+    throw new Error('Could not reach the Cloudflare Worker. Please try again.');
+  }
   if (!res.ok) {
     throw new Error(res.status === 404 ? 'Site not found.' : 'Failed to fetch site.');
   }

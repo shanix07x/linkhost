@@ -127,7 +127,7 @@ export function SetupGuideView({
                 Add your Vercel URL to ALLOWED_ORIGIN
               </h2>
               <p className="mt-1 text-sm text-zinc-400 leading-relaxed">
-                Copy your live Vercel domain (example: <code className="text-zinc-200">https://linkhost.vercel.app</code>) and save it in your Cloudflare Worker settings under <code className="text-zinc-200">ALLOWED_ORIGIN</code>. Done!
+                Copy your live Vercel domain (example: <code className="text-zinc-200">https://shanihost.vercel.app</code>) and save it in your Cloudflare Worker settings under <code className="text-zinc-200">ALLOWED_ORIGIN</code>. Done!
               </p>
             </div>
           </div>

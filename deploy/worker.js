@@ -104,10 +104,11 @@ function publicCors() {
 }
 
 function authCors(request, env) {
-  const origin = request.headers.get("Origin") || "";
+  const rawOrigin = request.headers.get("Origin") || "";
+  const origin = rawOrigin.trim().toLowerCase().replace(/\/+$/, "");
   const allowedList = String(env.ALLOWED_ORIGIN || "")
     .split(",")
-    .map((s) => s.trim().replace(/\/+$/, ""))
+    .map((s) => s.trim().toLowerCase().replace(/\/+$/, ""))
     .filter(Boolean);
 
   const headers = {
@@ -116,8 +117,8 @@ function authCors(request, env) {
     "Vary": "Origin",
   };
 
-  if (origin && allowedList.includes(origin)) {
-    headers["Access-Control-Allow-Origin"] = origin;
+  if (rawOrigin && allowedList.includes(origin)) {
+    headers["Access-Control-Allow-Origin"] = rawOrigin;
   }
   return headers;
 }
